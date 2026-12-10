@@ -1428,7 +1428,7 @@ void paintCaptureImageShadow(QPainter &painter, const QRectF &imageRect,
   painter.restore();
 }
 
-bool probeFocusedMonitor(MonitorInfo &monitor, QString &error) {
+bool probeFocusedMonitor(MonitorInfo &monitor, QString &error, int timeoutMs) {
   StartupTimingScope timing("swaymsg get_outputs + parse");
   if (qEnvironmentVariableIsEmpty("SWAYSOCK")) {
     error = QStringLiteral("Sway IPC socket not found (SWAYSOCK is unset)");
@@ -1437,7 +1437,8 @@ bool probeFocusedMonitor(MonitorInfo &monitor, QString &error) {
   const ProcessResult monitors =
       runProcess(QStringLiteral("swaymsg"),
                  {QStringLiteral("-t"), QStringLiteral("get_outputs"),
-                  QStringLiteral("-r")});
+                  QStringLiteral("-r")},
+                 {}, timeoutMs);
   if (!monitors.finished || monitors.exitCode != 0 ||
       !parseSwayOutputs(monitors.output, monitor, error)) {
     if (error.isEmpty())

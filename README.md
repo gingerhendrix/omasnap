@@ -194,6 +194,7 @@ The install step places:
 
 - `~/.local/bin/omasnap`
 - `~/.local/share/applications/omasnap.desktop`
+- `~/.local/share/icons/hicolor/scalable/apps/omasnap.svg`
 - `~/.local/share/licenses/omasnap/Neucha-OFL.txt`
 - `~/.local/share/licenses/omasnap/JetBrainsMono-OFL.txt`
 - `~/.local/share/licenses/omasnap/Inter-OFL.txt`
@@ -321,6 +322,12 @@ from Omaroll or a file browser keeps its original size in the annotator while
 preserving every native pixel. This also covers cropped, framed, and scrolling
 captures. Images without this metadata use their pixel dimensions; print DPI
 alone is not treated as a screenshot's display scale.
+
+Omasnap is also listed under Open With for images in a file manager, such as
+Folio, without becoming the default image viewer. After a manual install into
+`~/.local`, run `update-desktop-database ~/.local/share/applications` once so
+the list picks it up (it comes with `desktop-file-utils`, which GTK already
+pulls in); a packaged install does this on its own.
 
 To open the image currently on the Wayland clipboard:
 

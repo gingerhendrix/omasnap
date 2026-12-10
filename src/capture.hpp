@@ -175,8 +175,10 @@ enum class AnnotationLayer { Redaction, Default };
  * Discovers the focused monitor (name, geometry, scale). Fast: only one
  * Sway IPC call. Safe to call on the main thread to position the
  * overlay after the pixel capture has already produced a frozen frame.
+ * `timeoutMs` bounds a stalled swaymsg.
  */
-[[nodiscard]] bool probeFocusedMonitor(MonitorInfo &monitor, QString &error);
+[[nodiscard]] bool probeFocusedMonitor(MonitorInfo &monitor, QString &error,
+                                       int timeoutMs = 10000);
 /** Reads the focused output from `swaymsg -t get_outputs -r` JSON. */
 [[nodiscard]] bool parseSwayOutputs(const QByteArray &json,
                                     MonitorInfo &monitor, QString &error);

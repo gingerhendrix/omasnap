@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(omasnap VERSION 1.25.0 LANGUAGES C CXX)
+project(omasnap VERSION 1.26.0 LANGUAGES C CXX)
 include(GNUInstallDirs)
 include(CTest)
 set(CMAKE_AUTOMOC ON)
@@ -261,4 +261,7 @@ install(FILES assets/JetBrainsMono-OFL.txt assets/Inter-OFL.txt assets/Lucide-IS
 )
 install(FILES omasnap.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+)
+install(FILES omasnap.svg
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
 )
