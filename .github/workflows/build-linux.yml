@@ -19,6 +19,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          # Tags, so git describe can name the version.
+          fetch-depth: 0
 
       - name: Build the container image
         run: make docker-image DOCKER_BUILD_FLAGS=--pull
@@ -63,6 +66,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          # Tags, so git describe can name the version.
+          fetch-depth: 0
 
       - name: Run the e2e scenarios
         run: make docker-e2e DOCKER_BUILD_FLAGS=--pull DOCKER_BUILD_DIR=build

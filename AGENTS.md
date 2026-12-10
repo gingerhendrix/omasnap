@@ -99,32 +99,27 @@ change that touches the principle, not just this summary.
 | `src/icons.cpp/.hpp` | Vector icon renderer for toolbar and pin controls |
 | `src/cli-path.cpp/.hpp` | Command-line image target resolution |
 | `src/eyedropper.cpp/.hpp` | Display-to-source color sampling |
-| `tests/*-smoke.cpp/.hpp` | Headless Qt Test coverage: offscreen region clicks, async capture, single-instance handover, stitching fixtures |
+| `tests/*-smoke.cpp/.hpp` | `omasnap_tests`, headless Qt Test coverage: offscreen region clicks, async capture, single-instance handover, stitching fixtures |
 | `docs/` | Longer writeups of the principles above — read before changing behavior they cover |
 | `install-arch` | Arch/Sway dependency-checking installer (installs to `~/.local`) |
-| `CMakeLists.txt` | Build definition; **the version lives here** (`project(omasnap VERSION ...)`) |
+| `bin/build`, `bin/test` | Build, and test through ctest |
+| `Makefile` | Container, headless Sway and `make check` targets |
+| `CMakeLists.txt` | Build definition; reads the version from the release tag |
 
 ## Build and verify
 
 ```bash
-make check
+bin/test
 ```
 
-`make check` configures and builds the project, runs the complete headless
-offscreen Qt smoke suite (including simulated region clicks and asynchronous
-capture), runs `clang-tidy`, and runs `clazy-standalone`/`qmllint` when those
-tools and source types are available. Use `make build` for a build-only pass,
-`make smoke` for the behavioral smoke suite, and `make install` to install to
-`~/.local`.
+`bin/test` builds everything (`bin/build`) and runs it through ctest offscreen: `omasnap_tests`, the headless smoke suite (simulated region clicks, asynchronous capture, single-instance handover, stitching fixtures), and `omasnap_lint`, clang-tidy with the checks in `.clang-tidy`, which fails on any finding and runs whenever `run-clang-tidy` is installed. `bin/test -R omasnap_tests` runs only the smoke suite.
 
 Smoke artifacts belong in `build/smoke-output/` (or `smoke-output/` beside a
 custom build's executable). Direct smoke runs use that default too; use
 `--output-dir <directory>` for an explicit alternative. Keep generated test
 screenshots and other debugging artifacts out of the repository root.
 
-Always run `make check` after behavioral changes. CI
-(`.github/workflows/build-linux.yml`) runs the same build and smoke on every
-push and PR.
+Always run `bin/test` after behavioral changes. CI (`.github/workflows/build-linux.yml`) runs `make docker-check` and `make docker-e2e` on every push to `main` and every PR.
 
 To run the checks the way CI does, use `make docker-check`. It builds the
 image from `container/Dockerfile`, bind-mounts the checkout at `/src`, and runs
@@ -162,15 +157,15 @@ tesseract tesseract-data-eng`. See
 
 ## Release process
 
-1. Bump `project(omasnap VERSION ...)` in `CMakeLists.txt`.
-   Move the `Unreleased` entries in `CHANGELOG.md` into that version's
-   section, add its comparison link, and start a fresh `Unreleased` section.
-   Update the Unreleased comparison link to compare the new tag with `main`.
-2. Build and run the smoke test (above).
-3. Commit, tag `v<version>`, push main and the tag. The GitHub workflow
-   attaches the build artifact to the release automatically.
-   Copy the new changelog section into the GitHub release notes so users
-   can read the changes alongside the download.
+The release tag is the version; nothing in the tree records it, so a release
+needs no commit. CMake reads it from `git describe` in a checkout. The
+`Makefile` reads it on the host and passes it to container builds as
+`OMASNAP_VERSION`, because the image has no git.
+
+1. Build and run the smoke test (above).
+2. Tag `v<version>`, push main and the tag. The GitHub workflow attaches the
+   build artifact to the release automatically.
+3. Write the GitHub release notes as a short list of user-facing changes.
 
 Fork syncs merge the upstream release tag into a branch cut from `sway`,
 keep the Sway adapters, and record each conflict resolution in the sync

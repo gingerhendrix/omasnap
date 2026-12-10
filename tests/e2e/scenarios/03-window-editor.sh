@@ -4,7 +4,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib.sh"
 e2e_begin 03-window-editor "Windowed editor: floats, centres, follows --handoff-monitor"
 card="$e2e_dir/card.png"; e2e_fixture "$card"
-editor='.app_id == "omasnap" and (.name | startswith("omasnap card"))'
+editor='.app_id == "omasnap" and (.name | startswith("Screenshot card"))'
 
 # Mapping precedes the worker's float, move, resize and centre commands.
 # Wait for all placement properties on the same view before asserting them.

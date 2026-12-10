@@ -1,8 +1,8 @@
-> **Fork note:** This is an AI-maintained fork of [Omasnap](https://github.com/omacom/omasnap) for vanilla Arch Linux and Sway. It tracks upstream v1.24.0.
+> **Fork note:** This is an AI-maintained fork of [Omasnap](https://github.com/omacom/omasnap) for vanilla Arch Linux and Sway. It tracks upstream v1.26.1.
 
 # Omasnap for Sway
 
-See the [changelog](CHANGELOG.md) for upstream release highlights. Sway-specific
+See the [upstream releases](https://github.com/omacom/omasnap/releases) for what changed in each version. Sway-specific
 behaviour and its limits are described under [Platform scope](#platform-scope).
 
 A native Wayland screenshot and annotation overlay adapted for Sway.
@@ -654,8 +654,10 @@ original source frame.
 ## Development and verification
 
 ```bash
-make check
+bin/test
 ```
+
+`bin/test` builds and runs ctest offscreen: the smoke suite (`omasnap_tests`) and, when `run-clang-tidy` is installed, the clang-tidy checks in `.clang-tidy` (`omasnap_lint`), which fail on any finding. Pass ctest arguments through, as in `bin/test -R omasnap_tests`.
 
 Smoke screenshots, fixtures, and saved captures go in `build/smoke-output/`,
 including when the executable is launched directly from the repository root.
@@ -682,8 +684,8 @@ The trace also breaks native capture into Wayland registry, buffer allocation, f
 and pixel handoff stages, and marks output readiness separately from subsequent
 recent-history persistence. It is completely silent by default.
 
-`.github/workflows/build-linux.yml` runs the same `make check` build, interaction smoke,
-and available static-analysis checks in an Arch Linux container, stages the CMake installation, and uploads a versioned Linux
+`.github/workflows/build-linux.yml` runs `make check` (the build, interaction smoke, and
+available static-analysis checks) in an Arch Linux container, stages the CMake installation, and uploads a versioned Linux
 artifact. A `v*` tag also attaches that artifact to the corresponding GitHub release.
 
 The container comes from `container/Dockerfile`, and CI enters it through `make docker-check`

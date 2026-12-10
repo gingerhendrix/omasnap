@@ -270,7 +270,7 @@ QString containerCommand(const QString &address, const QString &command) {
   return QStringLiteral("[con_id=%1] %2").arg(address, command);
 }
 
-// Matches pins only. Editor titles are "omasnap" or "omasnap <file>".
+// Matches pins only. Editor titles are "Screenshot" or "Screenshot <file>".
 const QString kPinCriteria =
     QStringLiteral("[app_id=\"^omasnap$\" title=\"^omasnap-pin [0-9]+$\"]");
 } // namespace

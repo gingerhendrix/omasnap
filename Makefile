@@ -2,6 +2,11 @@ BUILD_DIR ?= build
 BUILD_TYPE ?= Release
 PREFIX ?= $(HOME)/.local
 GENERATOR ?= Ninja
+# The release tag is the version. The container has no git and mounts only the
+# checkout, so read the tag here and pass it in. When it is empty, CMake
+# derives the version itself.
+OMASNAP_VERSION ?= $(shell git -C "$(CURDIR)" describe --tags \
+	--match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
 
 CMAKE ?= cmake
 CLANG_TIDY ?= clang-tidy
@@ -24,6 +29,7 @@ DOCKER_BUILD_DIR ?= build-docker
 DOCKER_RUN = $(DOCKER) run --rm --init --user "$$(id -u):$$(id -g)" \
 	--tmpfs "/tmp/runtime:mode=0700,uid=$$(id -u),gid=$$(id -g)" \
 	--env XDG_RUNTIME_DIR=/tmp/runtime \
+	--env OMASNAP_VERSION=$(OMASNAP_VERSION) \
 	--volume "$(CURDIR):/src" --workdir /src
 
 .PHONY: all configure build clean install check smoke lint qt-lint \
@@ -35,14 +41,18 @@ configure:
 	$(CMAKE) -S . -B $(BUILD_DIR) -G $(GENERATOR) \
 		-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+		-DOMASNAP_VERSION=$(OMASNAP_VERSION) \
 		-DCMAKE_INSTALL_PREFIX=$(PREFIX)
 
 build: configure
 	$(CMAKE) --build $(BUILD_DIR) --parallel
 
 smoke: build
-	QT_QPA_PLATFORM=offscreen $(BUILD_DIR)/omasnap-smoke
+	QT_QPA_PLATFORM=offscreen $(BUILD_DIR)/omasnap_tests
 
+# Two passes. The broad LINT_CHECKS list only prints: .clang-tidy makes every
+# warning an error, so cancel that here. The omasnap_lint test then runs the
+# list in .clang-tidy, where any finding fails.
 lint: build
 	@set -eu; \
 	if command -v "$(CLANG_TIDY)" >/dev/null 2>&1; then \
@@ -54,10 +64,12 @@ lint: build
 			"$$commands_dir/compile_commands.json"; \
 		printf '%s\n' $(LINT_SOURCES) | xargs -r -P "$$(nproc)" -n 1 \
 			"$(CLANG_TIDY)" -p "$$commands_dir" \
-			-checks="$(LINT_CHECKS)" -header-filter='.*'; \
+			-checks="$(LINT_CHECKS)" -warnings-as-errors='-*' \
+			-header-filter='.*'; \
 	else \
 		echo "make check: clang-tidy unavailable; skipping"; \
 	fi
+	ctest --test-dir $(BUILD_DIR) -R omasnap_lint --output-on-failure
 
 qt-lint: build
 	@set -eu; \
@@ -105,7 +117,8 @@ docker-shell: docker-image
 # recording.
 e2e:
 	$(CMAKE) -S . -B $(BUILD_DIR) -G $(GENERATOR) \
-		-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DOMASNAP_E2E=ON
+		-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DOMASNAP_E2E=ON \
+		-DOMASNAP_VERSION=$(OMASNAP_VERSION)
 	$(CMAKE) --build $(BUILD_DIR) --parallel --target omasnap omasnap-e2e-vptr
 	OMASNAP_BIN=$(BUILD_DIR)/omasnap \
 	OMASNAP_E2E_VPTR=$(BUILD_DIR)/omasnap-e2e-vptr \

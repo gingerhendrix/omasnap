@@ -6,7 +6,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib.sh"
 e2e_begin 04-pins "Pins: floating, sticky, borderless, no focus steal"
 card="$e2e_dir/card.png"; e2e_fixture "$card"
-editor='(.name | startswith("omasnap card"))'
+editor='(.name | startswith("Screenshot card"))'
 pin='(.name | startswith("omasnap-pin"))'
 
 swaymsg 'focus output HEADLESS-1' >/dev/null
