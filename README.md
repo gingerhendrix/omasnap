@@ -1,4 +1,4 @@
-> **Fork note:** This is an AI-maintained fork of [Omasnap](https://github.com/omacom/omasnap) for vanilla Arch Linux and Sway. It tracks upstream v1.26.2.
+> **Fork note:** This is an AI-maintained fork of [Omasnap](https://github.com/omacom/omasnap) for vanilla Arch Linux and Sway. It tracks upstream v1.26.3.
 
 # Omasnap for Sway
 
