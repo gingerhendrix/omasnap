@@ -151,9 +151,17 @@ bool runSwayCaptureSmoke(QString &error) {
     const QSize renderedSize(
         qRound(logical.width() * test.source.width() / 800.0),
         qRound(logical.height() * test.source.height() / 600.0));
+    // An unedited export keeps its native crop. An edited one is normalized to
+    // the selection's size at the measured scale.
+    Annotation edit;
+    edit.kind = Annotation::Kind::Rectangle;
+    edit.start = {20, 20};
+    edit.end = {60, 60};
     if (!expect(
             sourcePixelRect(capture, logical) == test.expected &&
                 renderCapture(capture, logical, {}, BackgroundStyle::None)
+                        .size() == test.expected.size() &&
+                renderCapture(capture, logical, {edit}, BackgroundStyle::None)
                         .size() == renderedSize,
             QStringLiteral("Fractional visible-window crop mapping regressed"),
             error))

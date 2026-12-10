@@ -17,6 +17,7 @@
 #include "selection-repaint-smoke.hpp"
 #include "overlay-chrome.hpp"
 #include "recent-snaps.hpp"
+#include "state-marker.hpp"
 #include "recent-persistence-smoke.hpp"
 #include "instance-lock-smoke.hpp"
 #include "palette-config-smoke.hpp"
@@ -30,6 +31,7 @@
 #include "sway-capture-smoke.hpp"
 #include "pin-interaction-smoke.hpp"
 #include "pin-file.hpp"
+#include "png.hpp"
 #include "overlay-dismissal.hpp"
 #include "text-band.hpp"
 #include "transform-smoke.hpp"
@@ -54,6 +56,7 @@
 #include <QFileInfo>
 #include <QFontInfo>
 #include <QFontMetricsF>
+#include <QInputMethod>
 #include <QKeyEvent>
 #include <QLockFile>
 #include <QPainter>
@@ -3812,6 +3815,55 @@ bool runNativeCaretHiddenCheck(QApplication &application, QString &error) {
   return true;
 }
 
+/** Input methods still get the draft's caret while the native one is hidden. */
+bool runInputMethodCaretCheck(QApplication &application, QString &error) {
+  CaptureData capture;
+  capture.monitor.name = QStringLiteral("TEST");
+  capture.monitor.geometry = {0, 0, 800, 600};
+  capture.monitor.pixelSize = {800, 600};
+  capture.monitor.scale = 1.0;
+  capture.source = QImage(300, 200, QImage::Format_ARGB32_Premultiplied);
+  capture.source.fill(Qt::white);
+  capture.previewSize = capture.source.size();
+
+  CaptureEditor editor(capture, CaptureEditor::CaptureMode::File);
+  editor.resize(800, 600);
+  editor.show();
+  application.processEvents();
+  QTest::keyClick(&editor, Qt::Key_T);
+  QTest::mouseClick(&editor, Qt::LeftButton, Qt::NoModifier,
+                    editor.toScreenPointForTest(QPointF(80, 80)).toPoint());
+  application.processEvents();
+  auto *draft = qobject_cast<QPlainTextEdit *>(QApplication::focusWidget());
+  if (!draft) {
+    error = QStringLiteral(
+        "Text draft did not open for the input method caret check");
+    return false;
+  }
+  // fcitx5's Qt plugin places its candidate window from this rectangle, and
+  // QInputMethod leaves an invalid (zero-width) one in the draft's own
+  // coordinates.
+  const QRectF caret = QApplication::inputMethod()->cursorRectangle();
+  const QRectF box(QPointF(draft->mapTo(&editor, QPoint(0, 0))),
+                   QSizeF(draft->size()));
+  if (!caret.isValid() || !box.intersects(caret)) {
+    error = QStringLiteral(
+                "Input method caret rectangle %1,%2 %3x%4 is not on the "
+                "draft at %5,%6 %7x%8")
+                .arg(caret.x())
+                .arg(caret.y())
+                .arg(caret.width())
+                .arg(caret.height())
+                .arg(box.x())
+                .arg(box.y())
+                .arg(box.width())
+                .arg(box.height());
+    return false;
+  }
+  editor.close();
+  return true;
+}
+
 /** The draft's cream pill sits exactly where the committed pill lands. */
 bool runDraftPillStaysPutCheck(QApplication &application, QString &error) {
   CaptureData capture;
@@ -4273,6 +4325,120 @@ bool runDraftViewLockCheck(QApplication &application, QString &error) {
     return false;
   }
   editor.close();
+  return true;
+}
+
+/** `--file` and `--pin` read a same-name .json beside the image as its
+ *  operation log. Another program's report.json beside report.png is not
+ *  one: the image must still open (plain), and so must editing its pin.
+ *  omasnap's own log there is still restored, and a broken one still fails. */
+bool runForeignSidecarChecks(QString &error) {
+  const QTemporaryDir files;
+  const QTemporaryDir runtime;
+  if (!files.isValid() || !runtime.isValid()) {
+    error = QStringLiteral("Could not create the sidecar fixture folders");
+    return false;
+  }
+  const QByteArray previousRuntime = qgetenv("XDG_RUNTIME_DIR");
+  qputenv("XDG_RUNTIME_DIR", QFile::encodeName(runtime.path()));
+  const auto restoreRuntime = qScopeGuard([previousRuntime] {
+    if (previousRuntime.isNull())
+      qunsetenv("XDG_RUNTIME_DIR");
+    else
+      qputenv("XDG_RUNTIME_DIR", previousRuntime);
+  });
+  QImage image(400, 300, QImage::Format_RGB32);
+  image.fill(QColor(30, 60, 90));
+  const QDir folder(files.path());
+  const auto writeBytes = [](const QString &path, const QByteArray &bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+  };
+  struct Foreign {
+    const char *name;
+    QByteArray json;
+  };
+  for (const Foreign &foreign : {
+           Foreign{"report", "{\"title\":\"quarterly report\",\"rows\":3}\n"},
+           Foreign{"list", "[1, 2, 3]\n"},
+           Foreign{"delta", "{\"ops\":[{\"insert\":\"hello\\n\"}]}\n"}}) {
+    const QString png =
+        folder.filePath(QString::fromLatin1(foreign.name) + QStringLiteral(".png"));
+    if (!image.save(png) || !writeBytes(operationLogPath(png), foreign.json)) {
+      error = QStringLiteral("Could not write the foreign sidecar fixture");
+      return false;
+    }
+    OperationLog log;
+    QString loadError;
+    if (!loadSidecarOperationLog(png, log, loadError) || !log.ops.isEmpty() ||
+        log.previewSize.isValid()) {
+      error = QStringLiteral("An unrelated %1.json stopped %1.png from opening: %2")
+                  .arg(QString::fromLatin1(foreign.name), loadError);
+      return false;
+    }
+    QString pinError;
+    if (!copyPinDocument(png, pinError)) {
+      error = QStringLiteral("An unrelated %1.json stopped editing a pin of "
+                             "%1.png: %2")
+                  .arg(QString::fromLatin1(foreign.name), pinError);
+      return false;
+    }
+  }
+  // omasnap's own log beside an image is still restored...
+  const QString own = folder.filePath(QStringLiteral("own.png"));
+  OperationLog ownLog;
+  ownLog.previewSize = {200, 150};
+  QString saveError;
+  if (!image.save(own) ||
+      !saveOperationLog(operationLogPath(own), ownLog, saveError)) {
+    error = QStringLiteral("Could not write the omasnap sidecar fixture: %1")
+                .arg(saveError);
+    return false;
+  }
+  OperationLog restored;
+  QString loadError;
+  if (!loadSidecarOperationLog(own, restored, loadError) ||
+      restored.previewSize != QSize(200, 150)) {
+    error = QStringLiteral("omasnap's own sidecar log was not restored: %1")
+                .arg(loadError);
+    return false;
+  }
+  // ...and a broken one is still reported rather than silently dropped.
+  const QString broken = folder.filePath(QStringLiteral("broken.png"));
+  if (!image.save(broken) ||
+      !writeBytes(operationLogPath(broken),
+                  "{\"version\":1,\"index\":1,\"ops\":[{\"type\":\"background\","
+                  "\"style\":\"no-such-style\"}]}\n")) {
+    error = QStringLiteral("Could not write the broken sidecar fixture");
+    return false;
+  }
+  OperationLog brokenLog;
+  if (loadSidecarOperationLog(broken, brokenLog, loadError)) {
+    error = QStringLiteral("A broken omasnap sidecar log was silently ignored");
+    return false;
+  }
+  // So is one cut short or emptied, which no longer parses as JSON, and one
+  // from another version of omasnap.
+  for (const Foreign &damaged : {
+           Foreign{"truncated",
+                   "{\"version\":1,\"index\":1,\"ops\":[{\"type\":\"annot"},
+           Foreign{"empty", ""},
+           Foreign{"newer", "{\"version\":2,\"index\":0,\"ops\":[]}\n"}}) {
+    const QString png =
+        folder.filePath(QString::fromLatin1(damaged.name) + QStringLiteral(".png"));
+    if (!image.save(png) || !writeBytes(operationLogPath(png), damaged.json)) {
+      error = QStringLiteral("Could not write the damaged sidecar fixture");
+      return false;
+    }
+    OperationLog damagedLog;
+    QString damagedError;
+    if (loadSidecarOperationLog(png, damagedLog, damagedError) ||
+        damagedError.isEmpty()) {
+      error = QStringLiteral("A %1 omasnap sidecar log was silently ignored")
+                  .arg(QString::fromLatin1(damaged.name));
+      return false;
+    }
+  }
   return true;
 }
 
@@ -6318,7 +6484,41 @@ bool runRecentsShelfSmoke(QApplication &application, QString &error) {
       error = QStringLiteral("Shelf stayed open after the pointer left");
       return false;
     }
+    // Space hides the shelf, and the next overlay remembers it.
+    const QPoint shelfPoint =
+        again.recentCardRectForTest(0).center().toPoint();
+    QTest::keyClick(&again, Qt::Key_Space);
+    application.processEvents();
+    QTest::mouseMove(&again, shelfPoint, 20);
+    application.processEvents();
+    if (!again.recentsHiddenForTest() || again.recentsOpenForTest() ||
+        !again.recentCardRectForTest(0).isNull()) {
+      error = QStringLiteral("Space did not hide the recents shelf");
+      return false;
+    }
     again.close();
+    finishSavingStateMarkers();
+    {
+      CaptureEditor hidden(capture, CaptureEditor::CaptureMode::Region);
+      hidden.resize(800, 600);
+      hidden.show();
+      application.processEvents();
+      hidden.waitForRecents();
+      if (!hidden.recentsHiddenForTest() ||
+          !hidden.recentCardRectForTest(0).isNull()) {
+        error = QStringLiteral("A hidden recents shelf came back next capture");
+        return false;
+      }
+      QTest::keyClick(&hidden, Qt::Key_Space);
+      application.processEvents();
+      if (hidden.recentsHiddenForTest() ||
+          hidden.recentCardRectForTest(0).isNull()) {
+        error = QStringLiteral("Space did not bring the recents shelf back");
+        return false;
+      }
+      hidden.close();
+      finishSavingStateMarkers();
+    }
   }
   shelved = listRecentSnaps(false);
   if (shelved.size() != 1 || shelved.constFirst().sourcePath == firstSource ||
@@ -12447,6 +12647,64 @@ bool runArrowStyleSmoke(QApplication &application, QString &error) {
 }
 
 
+/** Unedited native exports retain their pixels through PNG output. */
+bool runNativeExportCheck(QString &error) {
+  // An unedited fractional-scale export must be the native pixels the
+  // selection covers, bit for bit, including after a PNG round trip.
+  QImage checker(1920, 1200, QImage::Format_RGB32);
+  for (int y = 0; y < checker.height(); ++y) {
+    auto *line = reinterpret_cast<QRgb *>(checker.scanLine(y));
+    for (int x = 0; x < checker.width(); ++x)
+      line[x] = (x + y) % 2 ? qRgb(255, 255, 255) : qRgb(0, 0, 0);
+  }
+  CaptureData fractional;
+  fractional.monitor.scale = 4.0 / 3.0;
+  fractional.monitor.pixelSize = checker.size();
+  fractional.source = checker;
+  fractional.previewSize = {1440, 900};
+  CaptureData rounded = fractional;
+  rounded.monitor.scale = 1.5;
+  rounded.previewSize = {1707, 100};
+  rounded.source = QImage(2560, 150, QImage::Format_RGB32);
+  rounded.source.fill(Qt::black);
+  rounded.source.setPixelColor(1279, 50, Qt::white);
+  rounded.monitor.pixelSize = rounded.source.size();
+  const struct {
+    const CaptureData *capture;
+    QRectF selection;
+    QRect pixels;
+    QSize logical;
+  } cases[] = {
+      {&fractional, QRectF(1, 1, 81, 81), QRect(1, 1, 109, 109), {82, 82}},
+      {&fractional, QRectF(3, 6, 300, 150), QRect(4, 8, 400, 200), {300, 150}},
+      {&fractional, QRectF(0, 0, 1440, 900), QRect(0, 0, 1920, 1200),
+       {1440, 900}},
+      {&rounded, QRectF(0, 0, 1707, 100), QRect(0, 0, 2560, 150), {1707, 100}},
+  };
+  for (const auto &item : cases) {
+    for (const BackgroundStyle style :
+         {BackgroundStyle::None, BackgroundStyle::Off}) {
+      const QImage exported =
+          renderCapture(*item.capture, item.selection, {}, style);
+      const QImage expected = item.capture->source.copy(item.pixels)
+                                  .convertToFormat(QImage::Format_ARGB32);
+      QByteArray bytes;
+      QBuffer buffer(&bytes);
+      const bool encoded =
+          buffer.open(QIODevice::WriteOnly) && writePng(exported, buffer);
+      const QImage decoded = QImage::fromData(bytes, "PNG");
+      if (exported.convertToFormat(QImage::Format_ARGB32) != expected ||
+          pngLogicalSize(exported) != item.logical || !encoded ||
+          decoded.convertToFormat(QImage::Format_ARGB32) != expected ||
+          pngLogicalSize(decoded) != item.logical) {
+        error = QStringLiteral("Unedited export changed native pixels or logical size");
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 int main(int argc, char **argv) {
   if (qEnvironmentVariableIsSet(kPinSmokeEditorChild)) {
     QSaveFile arguments(qEnvironmentVariable(kPinSmokeEditorChild));
@@ -12561,6 +12819,10 @@ int main(int argc, char **argv) {
     return 0;
   }
   QString snapshotError;
+  if (!runNativeExportCheck(snapshotError)) {
+    qWarning().noquote() << snapshotError;
+    return 232;
+  }
   if (parser.isSet(outputChecksOption)) {
     if (!runQuickOutputChecks(snapshotError) ||
         !runPostCaptureChecks(snapshotError, false) ||
@@ -12833,6 +13095,10 @@ int main(int argc, char **argv) {
     qCritical().noquote() << snapshotError;
     return 65;
   }
+  if (!runForeignSidecarChecks(snapshotError)) {
+    qCritical().noquote() << snapshotError;
+    return 232;
+  }
   if (!runEditorHandoffRoundTrip(application, snapshotError)) {
     qWarning().noquote() << snapshotError;
     return 6;
@@ -12844,6 +13110,10 @@ int main(int argc, char **argv) {
   if (!runNativeCaretHiddenCheck(application, snapshotError)) {
     qWarning().noquote() << snapshotError;
     return 121;
+  }
+  if (!runInputMethodCaretCheck(application, snapshotError)) {
+    qWarning().noquote() << snapshotError;
+    return 236;
   }
   if (!runDraftViewLockCheck(application, snapshotError)) {
     qWarning().noquote() << snapshotError;
@@ -14178,11 +14448,19 @@ int main(int argc, char **argv) {
     qWarning().noquote() << pngError;
     return EXIT_FAILURE;
   }
+  if (!runPngLogicalSizeBoundsSmoke(pngError)) {
+    qWarning().noquote() << pngError;
+    return 235;
+  }
 
   QString clipboardError;
   if (!runClipboardSmoke(clipboardError)) {
     qWarning().noquote() << clipboardError;
     return 88;
+  }
+  if (!runClipboardSizeLimitSmoke(clipboardError)) {
+    qWarning().noquote() << clipboardError;
+    return 234;
   }
 
   QString transformError;
@@ -14213,6 +14491,10 @@ int main(int argc, char **argv) {
   if (!runInstanceLockSmoke(instanceError)) {
     qWarning().noquote() << instanceError;
     return 85;
+  }
+  if (!runInstanceLockReusedPidSmoke(instanceError)) {
+    qWarning().noquote() << instanceError;
+    return 233;
   }
   if (!runChromeThemeSmoke(outputRoot, snapshotError)) {
     qWarning().noquote() << snapshotError;

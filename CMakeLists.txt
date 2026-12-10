@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(omasnap VERSION 1.24.0 LANGUAGES C CXX)
+project(omasnap VERSION 1.25.0 LANGUAGES C CXX)
 include(GNUInstallDirs)
 include(CTest)
 set(CMAKE_AUTOMOC ON)
@@ -67,6 +67,8 @@ add_library(omasnap-core STATIC
   src/overlay-chrome.hpp
   src/shortcut-guide.cpp
   src/shortcut-guide.hpp
+  src/state-marker.cpp
+  src/state-marker.hpp
   src/chrome-theme.cpp
   src/chrome-theme.hpp
   src/eyedropper.cpp
