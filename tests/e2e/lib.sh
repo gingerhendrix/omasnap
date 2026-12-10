@@ -439,7 +439,8 @@ e2e_fixture() { # <path>
 # from the baseline still <png>. A layer-shell overlay has no entry in the
 # Sway tree, so pixels are the only evidence. The capture overlay shows the
 # frozen screen plus its chrome (shortcut card, size label), so only a few
-# percent of the pixels change.
+# percent of the pixels change. The card is opt-in: a scenario that relies on
+# it creates the shortcuts-shown marker, as 02-smart-capture-autosave does.
 e2e_output_changed() { # <output> <baseline.png> [fraction]
   grim -o "$1" "$e2e_dir/frames/now-$1.png" && e2e_images_differ "$2" "$e2e_dir/frames/now-$1.png" "${3:-0.02}"
 }

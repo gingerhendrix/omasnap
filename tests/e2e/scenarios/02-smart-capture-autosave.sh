@@ -4,6 +4,10 @@
 # writes one PNG. With [output] autosave = false the same click only copies.
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib.sh"
 e2e_begin 02-smart-capture-autosave "Smart capture: overlay, click to capture, autosave on and off"
+# The shortcuts card is off by default. Turn it on: without it the overlay
+# changes too few pixels for e2e_output_changed to see.
+mkdir -p "$XDG_STATE_HOME/Omasnap/omasnap"
+: >"$XDG_STATE_HOME/Omasnap/omasnap/shortcuts-shown"
 swaymsg 'focus output HEADLESS-1' >/dev/null
 grim -o HEADLESS-1 "$e2e_dir/frames/desktop-HEADLESS-1.png"
 
